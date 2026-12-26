@@ -17,6 +17,17 @@ input,textarea { -webkit-user-select:text; user-select:text; font-size:16px }
 <body>
 <canvas id="unity-canvas" tabindex="0"></canvas>
 <div id="status">Space Colony</div>
+<script>
+// Unity 6000.7.1f1 enters Wasm directly from touchEventHandlerFunc, outside
+// a promising() context. Use its built-in non-JSPI path on touch devices.
+// Both classic Unity scripts see this binding. Leave window.WebAssembly intact.
+const WebAssembly = navigator.maxTouchPoints > 0 && globalThis.WebAssembly?.promising
+  ? Object.create(globalThis.WebAssembly, {
+      promising: {value: undefined, writable: true},
+      Suspending: {value: undefined, writable: true}
+    })
+  : globalThis.WebAssembly;
+</script>
 <script src="Build/Web.loader.js"></script>
 <script>
 const canvas=document.querySelector('canvas'), progress=document.getElementById('status');
