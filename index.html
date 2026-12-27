@@ -12,11 +12,28 @@ html,body,canvas { touch-action:none; overscroll-behavior:none }
 canvas { display:block; width:100%; height:100%; outline:none }
 #status { position:absolute; inset:40% 10% auto; font:18px system-ui; text-align:center; pointer-events:none }
 input,textarea { -webkit-user-select:text; user-select:text; font-size:16px }
+#rotate:not([hidden]) { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column;
+  justify-content:center; align-items:center; padding:24px; text-align:center; background:#071624;
+  font:16px/1.7 system-ui; color:#edf5fb }
+#rotate svg { color:#70e4ca }
+#rotate h1 { font-size:clamp(18px,5vw,24px); margin:20px 0 8px }
+#rotate p { font-size:14px; color:#b8cfdd; margin:0; max-width:22em }
+#rotate button { margin-top:22px; border:0; border-radius:8px; padding:14px 24px;
+  font:bold 16px system-ui; color:#0a1726; background:#70e4ca }
 </style>
 </head>
 <body>
 <canvas id="unity-canvas" tabindex="0"></canvas>
 <div id="status">Space Colony</div>
+<section id="rotate" hidden aria-labelledby="rotate-title">
+  <svg width="86" height="74" viewBox="0 0 86 74" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+    <rect x="6" y="31" width="74" height="38" rx="6"/>
+    <path d="M71 45v10M20 23a24 24 0 0 1 43-8m-13 1 14 1-1-14" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h1 id="rotate-title">端末を横向きにしてください</h1>
+  <p>画面が切り替わらない場合は、端末の画面回転ロックを解除してください。</p>
+  <button type="button" id="lock" hidden>横画面で開く</button>
+</section>
 <script>
 // Unity 6000.7.1f1 enters Wasm directly from touchEventHandlerFunc, outside
 // a promising() context. Use its built-in non-JSPI path on touch devices.
@@ -44,8 +61,53 @@ const config={
 if (navigator.maxTouchPoints>0) config.devicePixelRatio=1;
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',()=>canvas.focus({preventScroll:true}));
-createUnityInstance(canvas,config,p=>progress.textContent='Space Colony   '+Math.round(p*100)+'%')
-  .then(()=>progress.remove()).catch(e=>progress.textContent=String(e));
+function startGame() {
+  createUnityInstance(canvas,config,p=>progress.textContent='Space Colony   '+Math.round(p*100)+'%')
+    .then(()=>progress.remove()).catch(e=>progress.textContent=String(e));
+}
+</script>
+<script id="phone-orientation">
+// Keep desktop and tablet windows resizable. Do not rotate the canvas with CSS:
+// Unity needs the original pointer coordinates for simultaneous stick and aim.
+if (navigator.userAgentData?.mobile || /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent)) {
+  const portrait=matchMedia('(orientation: portrait)');
+  const guide=document.getElementById('rotate');
+  const button=document.getElementById('lock');
+  let started=false;
+  function syncOrientation() {
+    guide.hidden=!portrait.matches;
+    canvas.inert=portrait.matches;
+    if (!portrait.matches && !started) {
+      started=true;
+      startGame();
+    }
+  }
+  if (typeof screen.orientation?.lock==='function') {
+    button.hidden=false;
+    async function lockLandscape() {
+      canvas.removeEventListener('click',lockLandscape);
+      button.disabled=true;
+      // Fullscreen needs a user gesture. Some browsers permit locking without it.
+      try {
+        if (!document.fullscreenElement && document.fullscreenEnabled)
+          await document.documentElement.requestFullscreen();
+      } catch { /* Still try orientation.lock on its own. */ }
+      try {
+        await screen.orientation.lock('landscape');
+      } catch {
+        button.hidden=true;
+      }
+      button.disabled=false;
+      syncOrientation();
+    }
+    button.addEventListener('click',lockLandscape);
+    canvas.addEventListener('click',lockLandscape,{once:true});
+  }
+  portrait.addEventListener('change',syncOrientation);
+  syncOrientation();
+} else {
+  startGame();
+}
 </script>
 </body>
 </html>
